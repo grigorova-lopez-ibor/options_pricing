@@ -174,3 +174,28 @@ stops with a list if any task file or option is missing. The options and the
 labels' seeds depend only on n, SEED and the option's id, so the same n and SEED
 give the same labels with any number of tasks; a later, larger set with the same
 SEED repeats the first n options, so use a new SEED for an independent set.
+
+## Exercise dates a year x main paths (in-sample label)
+
+`experiments/diagnostics/freq_paths_grid.py`: 15 puts across the input ranges x 30
+labels at every (126, 252, 504, 1008 dates a year) x (75k, 150k, 300k, 600k main
+paths), pilot 100k; references: American PDE and the Bermudan PDE at each frequency.
+About 100 CPU hours. Labels are split by estimated memory: `small` (< 3.3 GB) and
+`big` (up to ~11 GB, run with 4 slots x 4 GB). From the repository root:
+
+    qsub scc/freq_paths_ref.qsub                 # PDE references, 15 tasks
+    qsub scc/freq_paths_big.qsub                 # big labels, 25 tasks x 16 GB
+    qsub scc/freq_paths.qsub                     # small labels, 50 tasks
+    python experiments/diagnostics/freq_paths_grid.py count --out ~/experiments/freq_paths_out
+    python experiments/diagnostics/freq_paths_report.py --out ~/experiments/freq_paths_out
+
+## Best combination on the 35 check and 40 range options
+
+`experiments/diagnostics/best_config.py`: in-sample label, 252 dates a year, 600k main
+paths (pilot 100k), the options of `results/two_per_day`, 100 labels each (7,500
+labels, about 125 CPU hours, about 3 GB a label). From the repository root:
+
+    qsub scc/best_config_ref.qsub                # PDE references, 25 tasks
+    qsub scc/best_config.qsub                    # labels, 100 tasks
+    python experiments/diagnostics/best_config.py count --out ~/experiments/best_config_out
+    python experiments/diagnostics/best_config_report.py --out ~/experiments/best_config_out
