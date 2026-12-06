@@ -665,3 +665,23 @@ def test_multi_pathwise_theta():
     assert pde["theta"] == pde["theta_pde"] and "charm" not in pde
     pw = label(spec, MultiConfig(N=20_000), 3)
     assert pw["theta"] != pw["theta_pde"] and np.isfinite(pw["charm"])
+
+
+def test_label_tasks_and_reference_subset_cover_every_input_range():
+    # on Sobol points consecutive ids alternate between the halves of r, so a split by
+    # id % 2 gave one task only r >= 2.5 %; the split by shuffled slot must not
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments"))
+    from generate_labels import sample_options, shuffled_slots
+    n = 4096
+    opts = sample_options(n, 100.0, 1)
+    assert opts[opts.id % 2 == 0].r.min() >= 0.025          # the old split's problem
+    slots = shuffled_slots(n, 1)
+    assert sorted(slots) == list(range(n))                   # every option in one task
+    assert np.array_equal(slots, shuffled_slots(n, 1))       # fixed for (n, seed)
+    for k in (2, 10):                                        # 2 tasks; the 10 % reference subset
+        for i in (0, k - 1):
+            part = opts[slots % k == i]
+            for col in ("r", "d", "T", "sigma", "K"):
+                lo, hi = opts[col].quantile([0.25, 0.75])
+                assert part[col].min() < lo and part[col].max() > hi, (k, i, col)
+            assert abs(part.r.mean() - opts.r.mean()) < 0.002, (k, i)   # about 3 standard errors at k = 10

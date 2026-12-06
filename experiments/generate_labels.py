@@ -38,18 +38,23 @@ label is taken at the date nearest 1/50 year (MultiConfig.vf_time = 0.02,
                                           [--task i --ntasks n | --merge --ntasks n]
 
 On the SCC (scc/labels.qsub, scc/submit_labels.sh): --task i --ntasks n labels
-the options with id % n == i into <out stem>.task<i>of<n>.csv (resumable, one
+the options with slot % n == i into <out stem>.task<i>of<n>.csv (resumable, one
 process: --workers 1); when all tasks are done, the same command with --merge
 instead of --task checks that every option is there and writes the final CSV.
 The options and each label's seed depend only on --n, --seed and the option's
 id, so the result does not depend on the number of tasks.
+
+slot is the option's place in a fixed random shuffle of the ids (shuffled_slots;
+depends on --n and --seed only). Tasks and the --exact-every subset are chosen by
+slot, not by id: on Sobol points, consecutive ids alternate between the two halves
+of r, so id % 2 == 0 would give one task (or the reference subset) only r >= 2.5 %.
 
 Writes one CSV row per option: the inputs, the label (price, delta, gamma,
 theta, charm, vega, volga, vanna, rho, phi, delta_r, delta_d, theta_pde,
 ex_region, alpha_S, alpha_sigma) and, with --exact, the reference values as exact_<greek>
 (reference.put_fd_greeks; where exercising at t_0 is optimal, the exercise
 values K - S0, -1 and 0, as in the labels; --exact-every k: only for the
-options with id % k == 0, e.g. 10 for a 10 % check subset). theta and charm are pathwise (the
+options with slot % k == 0, e.g. 10 for a 10 % check subset). theta and charm are pathwise (the
 Theta of a Bermudan option with the number of exercise dates fixed), theta_pde
 the PDE-identity Theta; the reference's Theta and Charm are calendar ones
 (exercise dates fixed in calendar time), which differ from theta and charm by
@@ -131,6 +136,17 @@ def sample_options(n: int, S0: float, seed: int, sigma_tail: str = "concave") ->
     df.insert(0, "S0", S0)
     df.insert(0, "id", np.arange(n))
     return df.round(6)
+
+
+def shuffled_slots(n: int, seed: int) -> np.ndarray:
+    """Each id's place in a fixed random shuffle of 0 .. n-1 (depends on n and seed only).
+
+    Tasks (slot % ntasks) and the reference subset (slot % exact_every) are chosen by
+    slot: the scrambled Sobol points alternate between the two halves of r from one id
+    to the next, so a split by id % k gives each part only half of the r range."""
+    slots = np.empty(n, dtype=int)
+    slots[np.random.default_rng([seed, 2**31 - 1]).permutation(n)] = np.arange(n)
+    return slots
 
 
 def spec_of(row) -> PutSpec:
@@ -259,7 +275,8 @@ def main():
                                ranges=RANGES, sigma=SIGMA_BOUNDS, sigma_tail=args.sigma_tail,
                                steps_per_year=args.steps_per_year, vf_time=vf_time,
                                main_paths=args.main_paths, pilot_paths=args.pilot_paths,
-                               exact_every=args.exact_every, task=args.task, ntasks=args.ntasks),
+                               exact_every=args.exact_every, task=args.task, ntasks=args.ntasks,
+                               split="shuffled"),
                           sort_keys=True)
     partial = out.with_name(out.stem + ".partial.csv")
     meta = out.with_name(out.stem + ".partial.json")
@@ -267,8 +284,9 @@ def main():
 
     opts = sample_options(args.n, args.S0, args.seed, args.sigma_tail)
     opts["steps_per_year"] = args.steps_per_year
+    opts["slot"] = shuffled_slots(args.n, args.seed)
     if args.task is not None:
-        opts = opts[opts["id"] % args.ntasks == args.task]
+        opts = opts[opts["slot"] % args.ntasks == args.task]
     n_mine = len(opts)
     done = set()
     if partial.exists():
@@ -291,7 +309,7 @@ def main():
             writer.writeheader()
         ex = ProcessPoolExecutor(max_workers=workers)
         futures = [ex.submit(one_option, (r, args.seed,
-                                          args.exact and r["id"] % args.exact_every == 0, vf_time,
+                                          args.exact and r["slot"] % args.exact_every == 0, vf_time,
                                           args.main_paths, args.pilot_paths))
                    for r in todo]
         try:

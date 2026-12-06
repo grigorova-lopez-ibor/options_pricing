@@ -1,7 +1,7 @@
 #!/bin/bash -l
 # SGE job array for experiments/generate_labels.py (a training set). Submit with
 # scc/submit_labels.sh, which sets N, SEED, NTASKS, OUT, SPY, MAIN_PATHS, PILOT_PATHS, EXACT_EVERY. Task i
-# labels the options with id % NTASKS == i into $OUT.task<i>of<NTASKS>.csv; its
+# labels the options with slot % NTASKS == i (a fixed shuffle of the ids) into $OUT.task<i>of<NTASKS>.csv; its
 # output is resumable, so a failed task can simply be resubmitted.
 #$ -cwd
 #$ -j y

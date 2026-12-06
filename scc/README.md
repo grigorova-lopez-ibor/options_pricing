@@ -168,7 +168,8 @@ hours: with 2,000 tasks, about an hour each.
     # when qstat -u $USER is empty:
     python experiments/generate_labels.py --n 25000 --ntasks 400 --merge --out $OUT
 
-Task i labels the options with id % 400 == i into `labels.task<i>of0400.csv`; a
+Task i labels the options with slot % 400 == i (a fixed shuffle of the ids, see
+`experiments/generate_labels.py`) into `labels.task<i>of0400.csv`; a
 killed task is resumed by resubmitting (finished options are skipped). The merge
 stops with a list if any task file or option is missing. The options and the
 labels' seeds depend only on n, SEED and the option's id, so the same n and SEED
