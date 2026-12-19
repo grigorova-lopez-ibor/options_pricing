@@ -1,0 +1,10 @@
+# Phase 5: label noise on the best architecture of phase 3 (72 runs)
+# noise_k: total noise of the train and validation labels = k x the labels' own noise
+phase: phase5
+grid:
+  architectures: {best_of: phase3, top: 1}
+  activation: [silu]
+  loss: [L0, L1, L2]
+  noise_k: [1, 2, 5, 10]
+  robust: [mse, huber]
+  seed: [0, 1, 2]

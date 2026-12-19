@@ -134,6 +134,14 @@ Rough times on a T4: phase 2 about 1 h, phase 3 about 3-5 h, phase 4 about 1 h,
 phase 5 about 3-5 h (estimates, to be replaced by the timings of phase 1 and the
 first Colab runs).
 
+## Running a phase on Colab
+
+`notebooks/colab_run.ipynb` (open it in Colab: File → Open notebook → GitHub →
+`grigorova-lopez-ibor/options_pricing`, branch `carlos`). Set `PHASE` in the first
+cell and run all; its top cell lists the one-time setup (GitHub token in Colab
+Secrets as `GH_TOKEN`). Locally: `python experiments/nn_sweep.py --config
+experiments/nn_configs/phase1.yaml` (`--quick` for a 2-minute smoke test).
+
 ## Order of work
 
 1. `nnpricing` package, split and loss, with unit tests (autodiff Greeks against

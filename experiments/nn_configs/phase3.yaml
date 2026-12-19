@@ -1,0 +1,8 @@
+# Phase 3: price + first-order Greeks + Gamma, 15 architectures, SiLU, 3 seeds (45 runs)
+phase: phase3
+grid:
+  depth: [3, 4, 5]
+  width: [64, 96, 128, 192, 256]
+  activation: [silu]
+  loss: [L2]
+  seed: [0, 1, 2]

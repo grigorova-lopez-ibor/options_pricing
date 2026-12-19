@@ -1,0 +1,7 @@
+# Phase 4: GELU check on the 3 best architectures of phase 3, losses L0 and L2 (18 runs)
+phase: phase4
+grid:
+  architectures: {best_of: phase3, top: 3}
+  activation: [gelu]
+  loss: [L0, L2]
+  seed: [0, 1, 2]
