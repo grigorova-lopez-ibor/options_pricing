@@ -24,9 +24,10 @@ class RunConfig:
     robust: str = "mse"         # mse or huber
     batch: int = 4096
     lr: float = 1e-3
-    max_epochs: int = 3000
-    patience: int = 100         # early stopping, epochs without a better validation loss
-    lr_patience: int = 30
+    max_epochs: int = 6000
+    patience: int = 300         # early stopping: epochs without a min_delta improvement
+    min_delta: float = 1e-3     # relative improvement that resets the patience
+    lr_patience: int = 100      # epochs without improvement before the lr is halved
     lr_factor: float = 0.5
     min_lr: float = 1e-6
     huber_delta: float = 3.0    # in units of the quantity's total label noise
@@ -128,6 +129,7 @@ def train_run(cfg: RunConfig, prep: Prepared, device, log_every=0):
     gen = torch.Generator(device=device).manual_seed(cfg.seed)
 
     best, best_state, best_epoch, wait, history = float("inf"), None, 0, 0, []
+    ref = float("inf")          # loss the patience counts from (moves only on min_delta gains)
     n = len(xtr)
     for epoch in range(1, cfg.max_epochs + 1):
         model.train()
@@ -147,9 +149,11 @@ def train_run(cfg: RunConfig, prep: Prepared, device, log_every=0):
         lr = opt.param_groups[0]["lr"]
         if epoch == 1 or epoch % 5 == 0:
             history.append({"epoch": epoch, "train_loss": tr_sum / n, "val_loss": vl, "lr": lr})
-        if vl < best:
-            best, best_epoch, wait = vl, epoch, 0
+        if vl < best:               # keep the best weights on any improvement
+            best, best_epoch = vl, epoch
             best_state = {k: v.detach().clone().cpu() for k, v in model.state_dict().items()}
+        if vl < ref * (1 - cfg.min_delta):
+            ref, wait = vl, 0
         else:
             wait += 1
         if log_every and epoch % log_every == 0:
