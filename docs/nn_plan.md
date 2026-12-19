@@ -42,9 +42,12 @@ are forced into the test set. Each model gets two test scores:
 
 - MLP, no batch norm, no dropout. Activation SiLU (GELU as a check, see below).
 - Depth 3, 4, 5 hidden layers x width 64, 96, 128, 192, 256: **15 architectures**.
-- Adam, batch 4,096, learning rate 1e-3 with reduce-on-plateau (factor 0.5) on the
-  validation loss; early stopping with patience 100 epochs, best-validation weights
-  kept; maximum 3,000 epochs.
+- Adam, batch 4,096, learning rate 1e-3, halved after 100 epochs without
+  improvement of the validation loss (down to 1e-6); early stopping after 300 epochs
+  without a 0.1 % improvement, best-validation weights kept; maximum 6,000 epochs.
+  (A first try with lr patience 30, stopping patience 100 and 3,000 epochs cut the
+  learning rate too early: 3 x 192 ended worse than 3 x 128, still improving.
+  Those 4 runs are in `results/nn_archive/phase1_v1/` on `colab-results`.)
 - Seeds: **3 per configuration** (0, 1, 2); the seed sets the weights and the batch
   order, not the split.
 - float32 for training; evaluation of the Greeks in float64.
