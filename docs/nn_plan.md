@@ -74,6 +74,7 @@ noisy); they are only evaluated.
 | Phase | What | Runs |
 |---|---|---|
 | 1 | L0, 15 architectures, SiLU, 3 seeds | 45 |
+| 1b | GELU check with L0: 5 x 256, 5 x 96, 4 x 256 (best of phase 1), 3 seeds (`phase1_gelu`) | 9 |
 | 2 | L1, 15 architectures, SiLU, 3 seeds | 45 |
 | 3 | L2, 15 architectures, SiLU, 3 seeds | 45 |
 | 4 | GELU check: the 3 best architectures of phase 3, with L0 and L2, 3 seeds | 18 |

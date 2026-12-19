@@ -54,6 +54,8 @@ def expand(cfg, runs):
     arch = grid.get("architectures")
     if isinstance(arch, dict):
         archs = best_architectures(runs, arch["best_of"], arch["top"])
+    elif isinstance(arch, list):                      # explicit [[depth, width], ...]
+        archs = [tuple(a) for a in arch]
     else:
         archs = list(itertools.product(grid["depth"], grid["width"]))
     other = {k: grid.get(k, [RunConfig.__dataclass_fields__[k].default]) for k in GRID_KEYS}

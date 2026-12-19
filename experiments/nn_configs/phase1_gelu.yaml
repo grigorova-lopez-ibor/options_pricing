@@ -1,0 +1,9 @@
+# Phase 1 GELU check: price only (L0), GELU instead of SiLU, 3 architectures from
+# phase 1 x 3 seeds (9 runs). Same seeds as phase 1, so each run pairs with its SiLU twin.
+# 5 x 256 best price, 5 x 96 best Delta and Gamma, 4 x 256 second best.
+phase: phase1_gelu
+grid:
+  architectures: [[5, 256], [5, 96], [4, 256]]
+  activation: [gelu]
+  loss: [L0]
+  seed: [0, 1, 2]
