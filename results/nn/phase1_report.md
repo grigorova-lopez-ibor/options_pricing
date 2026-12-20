@@ -66,3 +66,18 @@ loss and PDE price error), so choosing on validation is safe.
   Gamma.
 - Bounds near the exercise boundary: a structural fix would be price = intrinsic +
   softplus(network) (price never below intrinsic), not part of the plan yet.
+
+## GELU check (`phase1_gelu`, 9 runs)
+
+GELU instead of SiLU on 5 x 256, 5 x 96 and 4 x 256, price-only loss, seeds 0-2, same
+settings; each run paired with its SiLU twin (same architecture and seed).
+
+| | price | delta | gamma | vega | theta | rho | phi | val loss |
+|---|---|---|---|---|---|---|---|---|
+| GELU vs SiLU (mean of pairs) | +5 % | +9 % | +10 % | +10 % | +4 % | +9 % | +11 % | +3 % |
+| GELU better in | 1/9 | 2/9 | 2/9 | 4/9 | 4/9 | 2/9 | 1/9 | 3/9 |
+
+GELU is slightly but consistently worse, most on Delta, Gamma, Rho and Phi (5 x 96:
+Gamma +17 %, Rho +21 %). It stops a little earlier (about 10 % less time); the
+no-arbitrage violations are the same (about 3 %). **Decision: SiLU for the later
+phases.**
