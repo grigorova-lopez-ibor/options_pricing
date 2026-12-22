@@ -93,3 +93,16 @@ def test_phase_run_counts():
     assert len({r.run_id for r in p5}) == 72
     with pytest.raises(SystemExit):
         S.expand(S.load_config(S.CONFIGS / "phase4.yaml"), fake.iloc[:10])
+
+
+def test_pde_target_columns_and_phase_a():
+    import nn_sweep as S
+    assert D.target_columns(["price"]) == ["price"]
+    assert D.target_columns(["price"], "pde") == ["pde_price"]
+    with pytest.raises(ValueError):
+        D.target_columns(["price", "vega"], "pde")          # no PDE Vega for every option
+    runs = S.expand(S.load_config(S.CONFIGS / "phaseA.yaml"), pd.DataFrame())
+    assert len(runs) == 45 and {r.target for r in runs} == {"pde"}
+    assert all(r.run_id.endswith(f"_pde_s{r.seed}") for r in runs)
+    phase1 = S.expand(S.load_config(S.CONFIGS / "phase1.yaml"), pd.DataFrame())
+    assert phase1[0].run_id == "phase1_d3w64_silu_L0_k1_mse_s0"   # ids of finished runs unchanged

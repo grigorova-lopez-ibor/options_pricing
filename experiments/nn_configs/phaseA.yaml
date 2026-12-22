@@ -1,0 +1,11 @@
+# Phase A: price-only loss on the noise-free PDE prices (data/pde_prices_100k.csv),
+# 15 architectures, SiLU, 3 seeds (45 runs). The same as phase 1 except for the target:
+# how accurate are the network's autodiff Greeks when the prices it learns are exact?
+phase: phaseA
+grid:
+  depth: [3, 4, 5]
+  width: [64, 96, 128, 192, 256]
+  activation: [silu]
+  loss: [L0]
+  target: [pde]
+  seed: [0, 1, 2]

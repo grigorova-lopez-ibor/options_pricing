@@ -73,6 +73,7 @@ noisy); they are only evaluated.
 
 | Phase | What | Runs |
 |---|---|---|
+| A | L0 on the **PDE prices** (`data/pde_prices_100k.csv`, no Monte Carlo noise), 15 architectures, SiLU, 3 seeds (`phaseA`) | 45 |
 | 1 | L0, 15 architectures, SiLU, 3 seeds | 45 |
 | 1b | GELU check with L0: 5 x 256, 5 x 96, 4 x 256 (best of phase 1), 3 seeds (`phase1_gelu`) | 9 |
 | 2 | L1, 15 architectures, SiLU, 3 seeds | 45 |
@@ -82,6 +83,16 @@ noisy); they are only evaluated.
 | | **Total** | **225** |
 
 "Best" = lowest validation loss averaged over the 3 seeds (never the test set).
+
+### Phase A: price-only networks on noise-free prices
+
+The same networks and settings as phase 1, but trained on the PDE price of every
+option (`experiments/pde_prices.py`: the Bermudan PDE of `generate_labels.exact`
+without the parameter bumps, about 0.25 s an option) instead of the Monte Carlo
+label. Its Greek errors against the PDE are what a price-only network can do at
+best; phase 1 minus phase A is what the labels' noise in the price costs. Scores:
+`test_pde_*` (1,000 options, all Greeks, as in every phase) and `test_pdeall_*`
+(all 10,000 test options: price and the grid's Delta, Gamma, Theta, Charm).
 
 ### Phase 5: label noise
 

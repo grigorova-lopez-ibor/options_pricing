@@ -22,6 +22,7 @@ class RunConfig:
     seed: int = 0
     noise_k: float = 1.0        # total label noise = k x the labels' own noise
     robust: str = "mse"         # mse or huber
+    target: str = "labels"      # labels (Monte Carlo) or pde (noise-free PDE values)
     batch: int = 4096
     lr: float = 1e-3
     max_epochs: int = 6000
@@ -37,8 +38,9 @@ class RunConfig:
     @property
     def run_id(self):
         k = f"{self.noise_k:g}"
+        tgt = "" if self.target == "labels" else f"_{self.target}"
         return (f"{self.phase}_d{self.depth}w{self.width}_{self.activation}_{self.loss}"
-                f"_k{k}_{self.robust}_s{self.seed}")
+                f"_k{k}_{self.robust}{tgt}_s{self.seed}")
 
 
 class Prepared:
@@ -56,14 +58,18 @@ class Prepared:
         q = tr[list(D.QUANTITIES)].to_numpy()
         self.scale = dict(zip(D.QUANTITIES, D.robust_scale(q)))
 
-    def arrays(self, part, names, noise_k=1.0, seed=0, max_rows=0):
+    def arrays(self, part, names, noise_k=1.0, seed=0, max_rows=0, target="labels"):
         rows = self.split[part]
         if max_rows and len(rows) > max_rows:
             rows = rows[:max_rows]
         sub = self.df.iloc[rows]
         x = sub[list(D.INPUTS)].to_numpy()
         K = sub["K"].to_numpy()
-        y = sub[list(names)].to_numpy()
+        cols = D.target_columns(names, target)
+        missing = [c for c in cols if c not in sub]
+        if missing:
+            raise SystemExit(f"missing {missing}: run experiments/pde_prices.py first")
+        y = sub[cols].to_numpy()
         if noise_k > 1 and part in ("train", "val"):
             rng = np.random.default_rng([seed, int(round(noise_k * 1000)), part == "val"])
             y = D.add_noise(y, names, self.sigma0, noise_k, rng)
@@ -112,9 +118,11 @@ def train_run(cfg: RunConfig, prep: Prepared, device, log_every=0):
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     names = D.LOSS_SETS[cfg.loss]
-    xtr, Ktr, ytr, _ = prep.arrays("train", names, cfg.noise_k, cfg.seed, cfg.max_train)
+    if cfg.target != "labels" and cfg.noise_k != 1:
+        raise ValueError("label noise applies to target='labels' only")
+    xtr, Ktr, ytr, _ = prep.arrays("train", names, cfg.noise_k, cfg.seed, cfg.max_train, cfg.target)
     xva, Kva, yva, _ = prep.arrays("val", names, cfg.noise_k, cfg.seed,
-                                   cfg.max_train // 8 if cfg.max_train else 0)
+                                   cfg.max_train // 8 if cfg.max_train else 0, cfg.target)
     xtr, Ktr, ytr = (_tensor(a, device) for a in (xtr, Ktr, ytr))
     xva, Kva, yva = (_tensor(a, device) for a in (xva, Kva, yva))
     scale = _tensor([prep.scale[q] for q in names], device)
@@ -179,6 +187,10 @@ def train_run(cfg: RunConfig, prep: Prepared, device, log_every=0):
             pde = sub["exact_price"].notna().to_numpy()
             true = {q: sub[f"exact_{q}"].to_numpy()[pde] for q in Q}
             row.update(score_table({q: pred[q][pde] for q in Q}, true, Q, "test_pde"))
+            if "pde_price" in sub:          # every test option against its PDE price and grid Greeks
+                P = D.PDE_TARGETS
+                row.update(score_table({q: pred[q] for q in P},
+                                       {q: sub[f"pde_{q}"].to_numpy() for q in P}, P, "test_pdeall"))
     row["seconds"] = round(time.time() - t0, 1)
     ckpt = {"config": asdict(cfg), "state_dict": best_state,
             "inputs": D.INPUTS, "output": "price / K"}

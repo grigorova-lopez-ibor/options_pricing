@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 from nnpricing.train import Prepared, RunConfig, label_reference, train_run  # noqa: E402
 
 CONFIGS = ROOT / "experiments" / "nn_configs"
-GRID_KEYS = ("activation", "loss", "noise_k", "robust", "seed")
+GRID_KEYS = ("activation", "loss", "noise_k", "robust", "target", "seed")
 
 
 def load_config(path):
@@ -62,12 +62,13 @@ def expand(cfg, runs):
     train = cfg.get("train", {})
     out = []
     for seed in other["seed"]:
-        for act, loss, k, rob in itertools.product(other["activation"], other["loss"],
-                                                   other["noise_k"], other["robust"]):
+        for act, loss, k, rob, tgt in itertools.product(other["activation"], other["loss"],
+                                                        other["noise_k"], other["robust"],
+                                                        other["target"]):
             for depth, width in archs:
                 out.append(RunConfig(phase=cfg["phase"], depth=depth, width=width,
                                      activation=act, loss=loss, seed=seed, noise_k=k,
-                                     robust=rob, **train))
+                                     robust=rob, target=tgt, **train))
     return out
 
 
