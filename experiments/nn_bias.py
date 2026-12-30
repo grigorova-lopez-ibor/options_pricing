@@ -8,7 +8,8 @@ For each net (one per seed) and for the labels themselves:
   bias      mean(x - PDE), with a 95 % t-interval over the test options
   mae       mean |x - PDE|
   bias_rel, mae_rel   the same divided by mean |PDE|, in %
-Rows "pde1000" are the 1,000 PDE-checked test options, with every Greek against
+Rows "full" / "full_no_ex": every test option and every Greek, against the full PDE
+(sample1000_exact plus data/pde_exact_test.csv). Rows "pde1000" are the 1,000 PDE-checked test options, with every Greek against
 the full PDE (sample1000_exact). Rows "all" use every test option; rows "no_ex" leave out the options where
 exercising now is optimal (there the PDE value is exact: price K - S, Delta -1,
 Gamma = Theta = Charm = 0, and the labels are exact too).
@@ -29,6 +30,7 @@ from nnpricing.train import Prepared, predict       # noqa: E402
 
 Q = D.PDE_TARGETS
 CKPT = ROOT / "results" / "nn" / "ckpt"
+EXACT_TEST = ROOT / "data" / "pde_exact_test.csv"     # experiments/pde_exact_test.py
 
 
 def stats(err, true):
@@ -81,6 +83,27 @@ def main():
                             "greek": q, **stats(pred[q][s1k] - true_1k[q], true_1k[q])})
     add_1k("labels", "-", "-", {q: sub[q].to_numpy() for q in QA})
 
+    # every test option, every Greek: the 1,000 sample plus data/pde_exact_test.csv
+    full = None
+    if EXACT_TEST.exists():
+        et = pd.read_csv(EXACT_TEST).set_index("id")
+        full = {}
+        for q in QA:
+            v = sub[f"exact_{q}"].to_numpy().copy()
+            miss = np.isnan(v)
+            v[miss] = et.loc[sub["id"].to_numpy()[miss], f"exact_{q}"].to_numpy()
+            full[q] = v
+        assert not any(np.isnan(v).any() for v in full.values()), "PDE value missing"
+    rows_full = []
+    def add_full(phase, arch, seed, pred):
+        if full is None:
+            return
+        for mname, m in (("full", np.ones(len(sub), bool)), ("full_no_ex", ~ex)):
+            for q in QA:
+                rows_full.append({"phase": phase, "arch": arch, "seed": seed, "set": mname,
+                                  "greek": q, **stats(pred[q][m] - full[q][m], full[q][m])})
+    add_full("labels", "-", "-", {q: sub[q].to_numpy() for q in QA})
+
     add("labels", "-", "-", {q: sub[q].to_numpy() for q in Q})
     for ph in a.phases:
         for arch in a.arch:
@@ -90,8 +113,9 @@ def main():
                 pred = predict(load_net(p, prep), x, K, QA, "cpu")
                 add(ph, arch, seed, pred)
                 add_1k(ph, arch, seed, pred)
+                add_full(ph, arch, seed, pred)
 
-    r = pd.DataFrame(rows + rows_1k)
+    r = pd.DataFrame(rows + rows_1k + rows_full)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     r.to_csv(out / "bias_per_seed.csv", index=False)
