@@ -1,0 +1,92 @@
+"""Signed bias and MAE of trained nets on the whole test set (10,000 options),
+against the PDE (data/pde_prices_100k.csv): price, Delta, Gamma, Theta, Charm.
+
+    python experiments/nn_bias.py                       # phaseA and phase1, 5x256
+    python experiments/nn_bias.py --arch d5w128 d5w192 d5w256
+
+For each net (one per seed) and for the labels themselves:
+  bias      mean(x - PDE), with a 95 % t-interval over the test options
+  mae       mean |x - PDE|
+  bias_rel, mae_rel   the same divided by mean |PDE|, in %
+Rows "all" use every test option; rows "no_ex" leave out the options where
+exercising now is optimal (there the PDE value is exact: price K - S, Delta -1,
+Gamma = Theta = Charm = 0, and the labels are exact too).
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import torch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from nnpricing import data as D                     # noqa: E402
+from nnpricing.model import Surrogate               # noqa: E402
+from nnpricing.train import Prepared, predict       # noqa: E402
+
+Q = D.PDE_TARGETS
+CKPT = ROOT / "results" / "nn" / "ckpt"
+
+
+def stats(err, true):
+    n = len(err)
+    b, se = err.mean(), err.std(ddof=1) / np.sqrt(n)
+    scale = np.abs(true).mean()
+    return {"n": n, "bias": b, "ci_lo": b - 1.96 * se, "ci_hi": b + 1.96 * se,
+            "mae": np.abs(err).mean(), "bias_rel": 100 * b / scale,
+            "mae_rel": 100 * np.abs(err).mean() / scale}
+
+
+def load_net(path, prep):
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    c = ck["config"]
+    m = Surrogate(c["depth"], c["width"], c["activation"], prep.x_mean, prep.x_std,
+                  prep.y_mean, prep.y_std)
+    m.load_state_dict(ck["state_dict"])
+    return m.eval()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--phases", nargs="+", default=["phaseA", "phase1"])
+    ap.add_argument("--arch", nargs="+", default=["d5w256"])
+    ap.add_argument("--out", default=str(ROOT / "results" / "nn" / "bias_test"))
+    a = ap.parse_args()
+
+    prep = Prepared()
+    x, K, _, sub = prep.arrays("test", Q)
+    true = {q: sub[f"pde_{q}"].to_numpy() for q in Q}
+    pde_ex = pd.read_csv(D.PDE_PRICES, usecols=["id", "ex_region"]).set_index("id")["ex_region"]
+    ex = pde_ex.loc[sub["id"]].to_numpy().astype(bool)      # PDE says: exercise now
+    masks = {"all": np.ones(len(sub), bool), "no_ex": ~ex}
+
+    rows = []
+    def add(phase, arch, seed, pred):
+        for mname, m in masks.items():
+            for q in Q:
+                rows.append({"phase": phase, "arch": arch, "seed": seed, "set": mname,
+                             "greek": q, **stats(pred[q][m] - true[q][m], true[q][m])})
+
+    add("labels", "-", "-", {q: sub[q].to_numpy() for q in Q})
+    for ph in a.phases:
+        for arch in a.arch:
+            for p in sorted(CKPT.glob(f"{ph}_{arch}_silu_L0_k1_mse*_s*.pt")):
+                seed = p.stem.rsplit("_s", 1)[1]
+                print(p.name, flush=True)
+                add(ph, arch, seed, predict(load_net(p, prep), x, K, list(Q), "cpu"))
+
+    r = pd.DataFrame(rows)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    r.to_csv(out / "bias_per_seed.csv", index=False)
+    # mean over seeds (the CI is the mean seed's CI; seeds share the test options)
+    g = (r.groupby(["set", "phase", "arch", "greek"], sort=False)
+         [["n", "bias", "ci_lo", "ci_hi", "mae", "bias_rel", "mae_rel"]].mean().reset_index())
+    g.to_csv(out / "bias_summary.csv", index=False)
+    print(g.to_string())
+
+
+if __name__ == "__main__":
+    main()
