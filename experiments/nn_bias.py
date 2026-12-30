@@ -8,7 +8,8 @@ For each net (one per seed) and for the labels themselves:
   bias      mean(x - PDE), with a 95 % t-interval over the test options
   mae       mean |x - PDE|
   bias_rel, mae_rel   the same divided by mean |PDE|, in %
-Rows "all" use every test option; rows "no_ex" leave out the options where
+Rows "pde1000" are the 1,000 PDE-checked test options, with every Greek against
+the full PDE (sample1000_exact). Rows "all" use every test option; rows "no_ex" leave out the options where
 exercising now is optimal (there the PDE value is exact: price K - S, Delta -1,
 Gamma = Theta = Charm = 0, and the labels are exact too).
 """
@@ -69,15 +70,28 @@ def main():
                 rows.append({"phase": phase, "arch": arch, "seed": seed, "set": mname,
                              "greek": q, **stats(pred[q][m] - true[q][m], true[q][m])})
 
+    # the 1,000 PDE-checked options (all in test): every Greek against the full PDE
+    QA = list(D.QUANTITIES)
+    s1k = sub["exact_price"].notna().to_numpy()
+    true_1k = {q: sub[f"exact_{q}"].to_numpy()[s1k] for q in QA}
+    rows_1k = []
+    def add_1k(phase, arch, seed, pred):
+        for q in QA:
+            rows_1k.append({"phase": phase, "arch": arch, "seed": seed, "set": "pde1000",
+                            "greek": q, **stats(pred[q][s1k] - true_1k[q], true_1k[q])})
+    add_1k("labels", "-", "-", {q: sub[q].to_numpy() for q in QA})
+
     add("labels", "-", "-", {q: sub[q].to_numpy() for q in Q})
     for ph in a.phases:
         for arch in a.arch:
             for p in sorted(CKPT.glob(f"{ph}_{arch}_silu_L0_k1_mse*_s*.pt")):
                 seed = p.stem.rsplit("_s", 1)[1]
                 print(p.name, flush=True)
-                add(ph, arch, seed, predict(load_net(p, prep), x, K, list(Q), "cpu"))
+                pred = predict(load_net(p, prep), x, K, QA, "cpu")
+                add(ph, arch, seed, pred)
+                add_1k(ph, arch, seed, pred)
 
-    r = pd.DataFrame(rows)
+    r = pd.DataFrame(rows + rows_1k)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     r.to_csv(out / "bias_per_seed.csv", index=False)
